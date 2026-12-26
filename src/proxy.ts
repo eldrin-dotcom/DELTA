@@ -39,15 +39,16 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims verifies the JWT locally via cached JWKS (no Auth HTTP round-trip
+  // unless the access token needs refreshing), cutting tab navigation latency.
+  const { data } = await supabase.auth.getClaims();
+  const isAuthenticated = Boolean(data?.claims?.sub);
 
-  if (!user && !isPublic) {
+  if (!isAuthenticated && !isPublic) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  if (user && isPublic) {
+  if (isAuthenticated && isPublic) {
     return NextResponse.redirect(new URL("/quests", request.url));
   }
 

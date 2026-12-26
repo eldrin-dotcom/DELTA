@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { Activity, CheckSquare, Dumbbell, Lock, Settings } from "lucide-react";
 
@@ -40,6 +40,50 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+function NavItemContent({
+  item,
+  isActive,
+}: {
+  item: NavItem;
+  isActive: boolean;
+}) {
+  const { pending } = useLinkStatus();
+  const Icon = item.icon;
+  const highlighted = isActive || pending;
+
+  return (
+    <>
+      {highlighted && (
+        <span
+          className={`absolute top-0 right-4 left-4 h-0.5 bg-accent ${
+            pending && !isActive ? "animate-pulse" : ""
+          }`}
+          aria-hidden="true"
+        />
+      )}
+      <span
+        className={`relative flex items-center justify-center transition-transform duration-100 ${
+          pending ? "scale-95" : ""
+        }`}
+      >
+        <Icon
+          className={`h-4.5 w-4.5 ${highlighted ? "text-accent" : ""}`}
+          strokeWidth={1.75}
+          aria-hidden="true"
+        />
+        {item.locked && (
+          <Lock
+            className="absolute -top-1 -right-2 h-2.5 w-2.5 text-text-muted"
+            strokeWidth={2}
+            aria-hidden="true"
+          />
+        )}
+      </span>
+      <span className={highlighted ? "text-accent" : ""}>{item.label}</span>
+    </>
+  );
+}
+
 export function BottomNav() {
   const pathname = usePathname();
 
@@ -54,14 +98,14 @@ export function BottomNav() {
           const isActive = item.matchPrefixes.some(
             (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
           );
-          const Icon = item.icon;
 
           return (
             <li key={item.href}>
               <Link
                 href={item.href}
+                prefetch
                 aria-current={isActive ? "page" : undefined}
-                className={`relative flex min-h-14 flex-col items-center justify-center gap-1 px-2 py-2 text-[11px] font-medium tracking-wide transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${
+                className={`relative flex min-h-14 touch-manipulation select-none flex-col items-center justify-center gap-1 px-2 py-2 text-[11px] font-medium tracking-wide transition-colors active:bg-surface-elevated/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${
                   isActive
                     ? "text-accent"
                     : item.locked
@@ -69,23 +113,7 @@ export function BottomNav() {
                       : "text-text-secondary hover:text-text-primary"
                 }`}
               >
-                {isActive && (
-                  <span
-                    className="absolute top-0 right-4 left-4 h-0.5 bg-accent"
-                    aria-hidden="true"
-                  />
-                )}
-                <span className="relative flex items-center justify-center">
-                  <Icon className="h-4.5 w-4.5" strokeWidth={1.75} aria-hidden="true" />
-                  {item.locked && (
-                    <Lock
-                      className="absolute -top-1 -right-2 h-2.5 w-2.5 text-text-muted"
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                  )}
-                </span>
-                <span>{item.label}</span>
+                <NavItemContent item={item} isActive={isActive} />
               </Link>
             </li>
           );

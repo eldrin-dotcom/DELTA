@@ -15,10 +15,15 @@ import {
   type PlayerState,
   type QuestTemplate,
   type StatKey,
+  type XpEvent,
 } from "@/lib/game/types";
 import { UNLOCK_WINDOW_DAYS, checkAnchorUnlock } from "@/lib/game/unlock";
 import { findWeakestStat } from "@/lib/game/xp";
 import type { GameRepo } from "@/server/repo";
+
+export interface EnsureTodayOptions {
+  includeAllXpEvents?: boolean;
+}
 
 export interface EnsureTodayResult {
   today: DayKey;
@@ -28,18 +33,20 @@ export interface EnsureTodayResult {
   latestDayResult: DayResult | null;
   weakestStat: StatKey;
   newlyUnlockedTemplate: QuestTemplate | null;
+  allXpEvents?: XpEvent[];
 }
 
-export async function computeWeakestStat7d(
-  repo: GameRepo,
-  today: DayKey,
-): Promise<StatKey> {
+function weakestStatFromEvents(events: readonly XpEvent[], today: DayKey): StatKey {
   const startDay = addDays(today, -7);
-  const events = await repo.listXpEventsRange(startDay, addDays(today, -1));
   const totals: Record<StatKey, number> = { VIT: 0, AURA: 0, INT: 0, CRAFT: 0 };
 
   for (const event of events) {
-    if (event.stat !== null && STAT_KEYS.includes(event.stat)) {
+    if (
+      event.day >= startDay &&
+      event.day < today &&
+      event.stat !== null &&
+      STAT_KEYS.includes(event.stat)
+    ) {
       totals[event.stat] += event.amount;
     }
   }
@@ -65,12 +72,53 @@ export async function buildLastCompletedMap(
 export async function ensureToday(
   repo: GameRepo,
   now: Date = new Date(),
+  options: EnsureTodayOptions = {},
 ): Promise<EnsureTodayResult> {
   const today = dayKey(now);
+  const includeAllXpEvents = options.includeAllXpEvents === true;
 
-  let state = await repo.getPlayerState();
-  let templates = await repo.listTemplates();
+  // Single parallel wave for the warm-day path (replaces 6-7 sequential RTTs).
+  const [initialState, initialTemplates, initialTodayIssues, initialLatestResult, xpSlice] =
+    await Promise.all([
+      repo.getPlayerState(),
+      repo.listTemplates(),
+      repo.listIssuesByDays([today]),
+      repo.getLatestDayResult(),
+      includeAllXpEvents
+        ? repo.listXpEvents()
+        : repo.listXpEventsRange(addDays(today, -7), addDays(today, -1)),
+    ]);
 
+  let state = initialState;
+  let templates = initialTemplates;
+  let todayIssues = initialTodayIssues;
+  let latestDayResult = initialLatestResult;
+  const weakestStat = weakestStatFromEvents(xpSlice, today);
+
+  // Fast path: already initialized, no unclosed past days, today already issued.
+  if (state !== null && templates.length > 0 && state.lastClosedDay !== null) {
+    const pendingClose = unclosedDays(state.lastClosedDay, today);
+    const hasCore = todayIssues.some(
+      (i) => i.slot === "anchor" || i.slot === "assigned",
+    );
+    const redemptionSatisfied =
+      !state.debuffActive || todayIssues.some((i) => i.slot === "redemption");
+
+    if (pendingClose.length === 0 && hasCore && redemptionSatisfied) {
+      return {
+        today,
+        state,
+        templates,
+        todayIssues,
+        latestDayResult,
+        weakestStat,
+        newlyUnlockedTemplate: null,
+        allXpEvents: includeAllXpEvents ? xpSlice : undefined,
+      };
+    }
+  }
+
+  // Cold / rollover path: seed if needed, close past days, check unlocks, issue today.
   if (templates.length === 0) {
     templates = await repo.seedTemplates(SEED_TEMPLATES);
   }
@@ -89,10 +137,7 @@ export async function ensureToday(
   const daysToClose = unclosedDays(state.lastClosedDay, today, earliestDay);
 
   if (daysToClose.length > 0) {
-    const [pastIssues, previousResult] = await Promise.all([
-      repo.listIssuesByDays(daysToClose),
-      repo.getLatestDayResult(),
-    ]);
+    const pastIssues = await repo.listIssuesByDays(daysToClose);
 
     const clearedByDay: Record<DayKey, boolean> = {};
     for (const day of daysToClose) {
@@ -100,7 +145,7 @@ export async function ensureToday(
     }
 
     const closeOut = closeDays({
-      previousResult,
+      previousResult: latestDayResult,
       debuffActive: state.debuffActive,
       unclosedDays: daysToClose,
       clearedByDay,
@@ -124,6 +169,8 @@ export async function ensureToday(
     }
 
     await repo.upsertDayResults(closeOut.results);
+    latestDayResult =
+      closeOut.results[closeOut.results.length - 1] ?? latestDayResult;
 
     state = await repo.upsertPlayerState({
       ...state,
@@ -133,26 +180,26 @@ export async function ensureToday(
     });
   }
 
-  const recentResults = await repo.listDayResultsSince(
-    addDays(today, -UNLOCK_WINDOW_DAYS),
-  );
-  let newlyUnlockedTemplate: QuestTemplate | null = null;
-  const unlockCandidate = checkAnchorUnlock(templates, recentResults, today);
-  if (unlockCandidate) {
-    newlyUnlockedTemplate = await repo.promoteTemplateToAnchor(
-      unlockCandidate.id,
-      today,
-    );
-    templates = templates.map((t) =>
-      t.id === newlyUnlockedTemplate!.id ? newlyUnlockedTemplate! : t,
-    );
-  }
-
-  const weakestStat = await computeWeakestStat7d(repo, today);
-  let todayIssues = await repo.listIssuesByDays([today]);
   const hasCoreIssues = todayIssues.some(
     (i) => i.slot === "anchor" || i.slot === "assigned",
   );
+
+  let newlyUnlockedTemplate: QuestTemplate | null = null;
+  if (daysToClose.length > 0 || !hasCoreIssues) {
+    const recentResults = await repo.listDayResultsSince(
+      addDays(today, -UNLOCK_WINDOW_DAYS),
+    );
+    const unlockCandidate = checkAnchorUnlock(templates, recentResults, today);
+    if (unlockCandidate) {
+      newlyUnlockedTemplate = await repo.promoteTemplateToAnchor(
+        unlockCandidate.id,
+        today,
+      );
+      templates = templates.map((t) =>
+        t.id === newlyUnlockedTemplate!.id ? newlyUnlockedTemplate! : t,
+      );
+    }
+  }
 
   if (!hasCoreIssues) {
     const lastCompletedByTemplate = await buildLastCompletedMap(repo, today);
@@ -181,8 +228,6 @@ export async function ensureToday(
     }
   }
 
-  const latestDayResult = await repo.getLatestDayResult();
-
   return {
     today,
     state,
@@ -191,5 +236,6 @@ export async function ensureToday(
     latestDayResult,
     weakestStat,
     newlyUnlockedTemplate,
+    allXpEvents: includeAllXpEvents ? xpSlice : undefined,
   };
 }

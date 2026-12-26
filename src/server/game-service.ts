@@ -86,8 +86,8 @@ export async function getOverviewData(
   repo: GameRepo,
   now: Date = new Date(),
 ): Promise<OverviewData> {
-  const ensured = await ensureToday(repo, now);
-  const allEvents = await repo.listXpEvents();
+  const ensured = await ensureToday(repo, now, { includeAllXpEvents: true });
+  const allEvents = ensured.allXpEvents ?? (await repo.listXpEvents());
   const todayEvents = allEvents.filter((e) => e.day === ensured.today);
 
   const totalPlayerXp = sumPlayerXp(allEvents);
@@ -135,7 +135,7 @@ export async function completeQuest(
   mode: "full" | "min",
   now: Date = new Date(),
 ): Promise<ActionResult> {
-  const ensured = await ensureToday(repo, now);
+  const ensured = await ensureToday(repo, now, { includeAllXpEvents: true });
   const issue = ensured.todayIssues.find((i) => i.id === issueId);
 
   if (!issue) {
@@ -167,7 +167,7 @@ export async function completeQuest(
     };
   }
 
-  const allEventsBefore = await repo.listXpEvents();
+  const allEventsBefore = ensured.allXpEvents ?? (await repo.listXpEvents());
   const totalBefore = sumPlayerXp(allEventsBefore);
   const levelBefore = levelFromTotal(totalBefore).level;
   const todayEvents = allEventsBefore.filter((e) => e.day === ensured.today);
@@ -416,7 +416,7 @@ export async function rerollAssignedQuest(
   issueId: string,
   now: Date = new Date(),
 ): Promise<ActionResult> {
-  const ensured = await ensureToday(repo, now);
+  const ensured = await ensureToday(repo, now, { includeAllXpEvents: true });
   const issue = ensured.todayIssues.find((i) => i.id === issueId);
 
   if (!issue) {
@@ -434,7 +434,7 @@ export async function rerollAssignedQuest(
     return { ok: false, message: "Quest template not found." };
   }
 
-  const allEvents = await repo.listXpEvents();
+  const allEvents = ensured.allXpEvents ?? (await repo.listXpEvents());
   const totalPlayerXp = sumPlayerXp(allEvents);
   const rerollsToday = allEvents.filter(
     (e) => e.day === ensured.today && e.reason === "reroll_cost",
