@@ -3,6 +3,9 @@
 import { useTransition } from "react";
 import { Check, RotateCcw, ShieldAlert, Zap } from "lucide-react";
 import { useFeedback } from "@/components/feedback-provider";
+import { WalkRunForm } from "@/components/walk-run-form";
+import { formatPace } from "@/lib/game/cardio";
+import type { WorkoutExercise } from "@/lib/game/train";
 import type { DailyIssue, QuestTemplate } from "@/lib/game/types";
 import { minXp, weakestStatBonus } from "@/lib/game/xp";
 import { completeQuestAction, undoQuestAction } from "@/server/actions/quests";
@@ -11,6 +14,9 @@ interface QuestCardProps {
   issue: DailyIssue;
   template: QuestTemplate;
   subtitleOverride?: string;
+  minDescOverride?: string | null;
+  exercises?: readonly WorkoutExercise[];
+  isWalkRun?: boolean;
   isWeakestAssigned?: boolean;
 }
 
@@ -18,6 +24,9 @@ export function QuestCard({
   issue,
   template,
   subtitleOverride,
+  minDescOverride,
+  exercises,
+  isWalkRun = false,
   isWeakestAssigned = false,
 }: QuestCardProps) {
   const [isPending, startTransition] = useTransition();
@@ -25,6 +34,8 @@ export function QuestCard({
 
   const isDone = issue.status === "full" || issue.status === "min";
   const isRedemption = issue.slot === "redemption";
+  const effectiveMinDesc =
+    minDescOverride !== undefined ? minDescOverride : template.minDesc;
 
   const fullXpDisplay =
     template.xpFull + weakestStatBonus(template.xpFull, isWeakestAssigned);
@@ -108,10 +119,46 @@ export function QuestCard({
 
         {!isRedemption && (
           <span className="shrink-0 font-mono-num text-xs font-semibold text-accent">
-            +{fullXpDisplay}
+            {isWalkRun
+              ? issue.metadata
+                ? `+${issue.metadata.calculatedXp}`
+                : "5–35"
+              : `+${fullXpDisplay}`}
           </span>
         )}
       </div>
+
+      {/* Sets x Reps Prescription List for Workouts */}
+      {exercises && exercises.length > 0 && (
+        <ul
+          aria-label="Workout sets and reps"
+          className="mt-2.5 divide-y divide-border-subtle rounded-sm border border-border-subtle bg-bg px-2.5 py-1"
+        >
+          {exercises.map((ex) => (
+            <li
+              key={ex.name}
+              className="flex items-center justify-between gap-2 py-1.5 text-xs"
+            >
+              <span className={isDone ? "text-text-muted" : "text-text-primary"}>
+                {ex.name}
+              </span>
+              <span className="shrink-0 font-mono-num text-[11px] font-semibold text-accent">
+                {ex.sets} × {ex.reps}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {/* Logged Walk/Run Summary */}
+      {isWalkRun && isDone && issue.metadata && (
+        <div className="mt-2.5 flex items-center justify-between rounded-sm border border-border-subtle bg-bg px-2.5 py-1.5 font-mono-num text-[11px] text-text-secondary">
+          <span>
+            {issue.metadata.distanceKm} km · {issue.metadata.durationMin} min
+          </span>
+          <span className="text-accent">{formatPace(issue.metadata.paceMinPerKm)}</span>
+        </div>
+      )}
 
       {isDone ? (
         <div className="mt-3 flex items-center justify-between border-t border-border-subtle pt-2.5">
@@ -127,20 +174,22 @@ export function QuestCard({
             type="button"
             disabled={isPending}
             onClick={handleUndo}
-            className="inline-flex items-center gap-1 rounded-xs border border-border bg-bg px-2.5 py-1 font-mono-num text-[11px] font-medium text-text-secondary transition-colors hover:border-text-muted hover:text-text-primary focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
+            className="inline-flex touch-manipulation items-center gap-1 rounded-xs border border-border bg-bg px-2.5 py-1 font-mono-num text-[11px] font-medium text-text-secondary transition-colors hover:border-text-muted hover:text-text-primary focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
           >
             <RotateCcw className="h-3 w-3" aria-hidden="true" />
             Undo
           </button>
         </div>
+      ) : isWalkRun ? (
+        <WalkRunForm issueId={issue.id} />
       ) : (
         <div className="mt-3 flex flex-col gap-2 border-t border-border-subtle pt-3">
-          <div className={`grid gap-2 ${template.minDesc ? "grid-cols-2" : "grid-cols-1"}`}>
+          <div className={`grid gap-2 ${effectiveMinDesc ? "grid-cols-2" : "grid-cols-1"}`}>
             <button
               type="button"
               disabled={isPending}
               onClick={() => handleComplete("full")}
-              className={`flex min-h-10 items-center justify-center gap-1.5 rounded-sm border px-3 py-2 font-mono-num text-xs font-semibold tracking-wider uppercase transition-colors focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 ${
+              className={`flex min-h-10 touch-manipulation items-center justify-center gap-1.5 rounded-sm border px-3 py-2 font-mono-num text-xs font-semibold tracking-wider uppercase transition-colors focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 ${
                 isRedemption
                   ? "border-danger/60 bg-danger/15 text-danger hover:bg-danger/25"
                   : "border-accent/60 bg-accent/15 text-accent hover:bg-accent/25"
@@ -149,21 +198,21 @@ export function QuestCard({
               {isRedemption ? "Clear Debuff" : `Full · +${fullXpDisplay}`}
             </button>
 
-            {template.minDesc && (
+            {effectiveMinDesc && (
               <button
                 type="button"
                 disabled={isPending}
                 onClick={() => handleComplete("min")}
-                className="flex min-h-10 items-center justify-center rounded-sm border border-border bg-bg px-3 py-2 font-mono-num text-xs font-medium tracking-wider text-text-secondary uppercase transition-colors hover:border-text-muted hover:text-text-primary focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
+                className="flex min-h-10 touch-manipulation items-center justify-center rounded-sm border border-border bg-bg px-3 py-2 font-mono-num text-xs font-medium tracking-wider text-text-secondary uppercase transition-colors hover:border-text-muted hover:text-text-primary focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
               >
                 Min · +{minXpDisplay}
               </button>
             )}
           </div>
 
-          {template.minDesc && (
+          {effectiveMinDesc && (
             <p className="text-[11px] text-text-muted">
-              <span className="font-mono-num uppercase">Min:</span> {template.minDesc}
+              <span className="font-mono-num uppercase">Min:</span> {effectiveMinDesc}
             </p>
           )}
         </div>

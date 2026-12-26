@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ensureToday } from "@/server/ensure-today";
 import {
   completeQuest,
+  completeWalkRunQuest,
   getOverviewData,
   rerollAssignedQuest,
   takeExtraQuest,
@@ -196,5 +197,34 @@ describe("game-service: complete, undo, caps, clear bonus, extras, rerolls, rede
     await undoQuest(repo, redemption.id, day3Date);
     const overviewUndone = await getOverviewData(repo, day3Date);
     expect(overviewUndone.state.debuffActive).toBe(true);
+  });
+
+  it("logs Walk/Run distance (km) and time (min), awards calculated VIT XP, saves metadata, and supports Undo", async () => {
+    const repo = new InMemoryGameRepo();
+    const init = await ensureToday(repo, DAY1);
+    const walkTpl = init.templates.find((t) => t.slug === "walk-run")!;
+    const walkIssue = init.todayIssues.find((i) => i.templateId === walkTpl.id)!;
+
+    // 3.0 km in 30 min -> brisk walk (+10%) -> 28 VIT XP, status "full"
+    const res = await completeWalkRunQuest(repo, walkIssue.id, 3.0, 30, DAY1);
+    expect(res.ok).toBe(true);
+    expect(res.toast?.title).toContain("+28 VIT");
+
+    const after = await getOverviewData(repo, DAY1);
+    expect(after.statTotals.VIT).toBe(28);
+    const saved = after.todayIssues.find((i) => i.id === walkIssue.id)!;
+    expect(saved.status).toBe("full");
+    expect(saved.metadata).toMatchObject({
+      distanceKm: 3.0,
+      durationMin: 30,
+      tier: "brisk",
+      calculatedXp: 28,
+    });
+
+    // Undo reverses exact 28 VIT XP and clears metadata
+    await undoQuest(repo, walkIssue.id, DAY1);
+    const undone = await getOverviewData(repo, DAY1);
+    expect(undone.statTotals.VIT).toBe(0);
+    expect(undone.todayIssues.find((i) => i.id === walkIssue.id)?.metadata).toBeNull();
   });
 });

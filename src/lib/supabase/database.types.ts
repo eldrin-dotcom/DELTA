@@ -4,6 +4,7 @@ import type {
   IssueStatus,
   QuestKind,
   StatKey,
+  WalkRunMetadata,
   XpReason,
 } from "@/lib/game/types";
 
@@ -32,6 +33,7 @@ export type DailyIssueRow = {
   slot: IssueSlot;
   status: IssueStatus;
   completed_at: string | null;
+  metadata?: WalkRunMetadata | null;
   created_at: string;
 };
 
@@ -121,6 +123,7 @@ export type Database = {
           slot?: IssueSlot;
           status?: IssueStatus;
           completed_at?: string | null;
+          metadata?: WalkRunMetadata | null;
         };
         Relationships: [];
       };

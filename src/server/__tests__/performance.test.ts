@@ -44,7 +44,7 @@ function createWaveCountingRepo(inner: GameRepo) {
     insertIssuesIdempotent: wrap((day, issues) =>
       inner.insertIssuesIdempotent(day, issues),
     ),
-    updateIssueStatus: wrap((id, st, at) => inner.updateIssueStatus(id, st, at)),
+    updateIssueStatus: wrap((id, st, at, meta) => inner.updateIssueStatus(id, st, at, meta)),
     replaceIssueTemplate: wrap((id, tpl) => inner.replaceIssueTemplate(id, tpl)),
     getLatestDayResult: wrap(() => inner.getLatestDayResult()),
     listDayResultsSince: wrap((d) => inner.listDayResultsSince(d)),

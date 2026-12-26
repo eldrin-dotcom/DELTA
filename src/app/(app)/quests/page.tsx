@@ -2,13 +2,64 @@ import Link from "next/link";
 import { LayoutGrid, Zap } from "lucide-react";
 import { QuestCard } from "@/components/quest-card";
 import { StatusBanner } from "@/components/status-banner";
-import { TRAIN_TEMPLATE_SLUG } from "@/lib/game/seed";
-import { currentTrainSlot, trainSlotLabel } from "@/lib/game/train";
+import {
+  REDEMPTION_TEMPLATE_SLUG,
+  REST_TEMPLATE_SLUG,
+  TRAIN_TEMPLATE_SLUG,
+  WALK_RUN_TEMPLATE_SLUG,
+} from "@/lib/game/seed";
+import {
+  currentTrainSlot,
+  trainSlotExercises,
+  trainSlotLabel,
+  type WorkoutExercise,
+} from "@/lib/game/train";
+import type { QuestTemplate, TrainSlot } from "@/lib/game/types";
 import { getOverviewData } from "@/server/game-service";
 import { createSupabaseGameRepo } from "@/server/repo";
 import { requireAuthenticatedUser } from "@/server/session";
 
 export const dynamic = "force-dynamic";
+
+function resolveCardDisplay(template: QuestTemplate, activeTrainSlot: TrainSlot): {
+  subtitleOverride?: string;
+  minDescOverride?: string | null;
+  exercises?: readonly WorkoutExercise[];
+  isWalkRun?: boolean;
+} {
+  if (template.slug === TRAIN_TEMPLATE_SLUG) {
+    return {
+      subtitleOverride: trainSlotLabel(activeTrainSlot),
+      minDescOverride: "1 set of each exercise (hit target reps)",
+      exercises: trainSlotExercises(activeTrainSlot),
+    };
+  }
+  if (template.slug === REST_TEMPLATE_SLUG) {
+    return {
+      subtitleOverride: trainSlotLabel("REST"),
+      minDescOverride: "1×10 push-ups + 1×15 band pull-aparts",
+      exercises: trainSlotExercises("REST"),
+    };
+  }
+  if (template.slug === WALK_RUN_TEMPLATE_SLUG) {
+    return {
+      subtitleOverride: "Log distance (km) and time (min) to calculate VIT XP",
+      isWalkRun: true,
+    };
+  }
+  if (template.slug === "evening-posture-reset") {
+    return {
+      subtitleOverride: "2×15 band pull-aparts + 2×12 wall angels",
+      minDescOverride: "1×15 band pull-aparts + 1×8 wall angels",
+    };
+  }
+  if (template.slug === REDEMPTION_TEMPLATE_SLUG) {
+    return {
+      subtitleOverride: "3×10 push-ups + 2×10 band pull-aparts",
+    };
+  }
+  return {};
+}
 
 export default async function QuestsPage() {
   const { supabase, user } = await requireAuthenticatedUser();
@@ -43,7 +94,7 @@ export default async function QuestsPage() {
         </div>
         <Link
           href="/board"
-          className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-surface px-3 py-1.5 font-mono-num text-[11px] font-semibold tracking-wider text-accent uppercase transition-colors hover:border-accent/50 focus-visible:outline-2 focus-visible:outline-accent"
+          className="inline-flex touch-manipulation items-center gap-1.5 rounded-sm border border-border bg-surface px-3 py-1.5 font-mono-num text-[11px] font-semibold tracking-wider text-accent uppercase transition-colors hover:border-accent/50 focus-visible:outline-2 focus-visible:outline-accent"
         >
           <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
           Board
@@ -108,7 +159,8 @@ export default async function QuestsPage() {
           {redemption.map((issue) => {
             const tpl = templateById.get(issue.templateId);
             if (!tpl) return null;
-            return <QuestCard key={issue.id} issue={issue} template={tpl} />;
+            const display = resolveCardDisplay(tpl, activeTrainSlot);
+            return <QuestCard key={issue.id} issue={issue} template={tpl} {...display} />;
           })}
         </div>
       )}
@@ -126,18 +178,8 @@ export default async function QuestsPage() {
         {anchors.map((issue) => {
           const tpl = templateById.get(issue.templateId);
           if (!tpl) return null;
-          const subtitleOverride =
-            tpl.slug === TRAIN_TEMPLATE_SLUG
-              ? `${trainSlotLabel(activeTrainSlot)} · ${tpl.fullDesc}`
-              : undefined;
-          return (
-            <QuestCard
-              key={issue.id}
-              issue={issue}
-              template={tpl}
-              subtitleOverride={subtitleOverride}
-            />
-          );
+          const display = resolveCardDisplay(tpl, activeTrainSlot);
+          return <QuestCard key={issue.id} issue={issue} template={tpl} {...display} />;
         })}
       </div>
 
@@ -154,12 +196,14 @@ export default async function QuestsPage() {
         {assigned.map((issue) => {
           const tpl = templateById.get(issue.templateId);
           if (!tpl) return null;
+          const display = resolveCardDisplay(tpl, activeTrainSlot);
           return (
             <QuestCard
               key={issue.id}
               issue={issue}
               template={tpl}
               isWeakestAssigned={tpl.stat === data.weakestStat}
+              {...display}
             />
           );
         })}
@@ -179,7 +223,8 @@ export default async function QuestsPage() {
           {extras.map((issue) => {
             const tpl = templateById.get(issue.templateId);
             if (!tpl) return null;
-            return <QuestCard key={issue.id} issue={issue} template={tpl} />;
+            const display = resolveCardDisplay(tpl, activeTrainSlot);
+            return <QuestCard key={issue.id} issue={issue} template={tpl} {...display} />;
           })}
         </div>
       )}

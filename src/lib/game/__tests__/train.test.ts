@@ -4,6 +4,7 @@ import {
   advanceTrain,
   currentTrainSlot,
   isRestSlot,
+  trainSlotExercises,
   trainSlotLabel,
 } from "@/lib/game/train";
 
@@ -41,5 +42,17 @@ describe("train rotation", () => {
     expect(advanceTrain(2, true)).toBe(3);
     // Wraps from index 6 back to 0 (D1)
     expect(advanceTrain(6, false)).toBe(0);
+  });
+
+  it("returns explicit sets and reps (never duration timers) for every workout slot", () => {
+    for (const slot of ["D1", "D2", "D3", "D4", "REST"] as const) {
+      const exercises = trainSlotExercises(slot);
+      expect(exercises.length).toBeGreaterThanOrEqual(3);
+      for (const ex of exercises) {
+        expect(ex.sets).toBeGreaterThanOrEqual(2);
+        expect(ex.reps).toContain("reps");
+        expect(ex.reps).not.toMatch(/\d+s\b|\bmin\b/i);
+      }
+    }
   });
 });

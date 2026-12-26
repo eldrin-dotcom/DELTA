@@ -65,9 +65,9 @@ Build an installable PWA that, each day, **issues a short set of quests** (4 Anc
 ## Seeded Quests
 | Stat | Title | XP | Kind | Cadence | Minimum version |
 |---|---|---|---|---|---|
-| VIT | Train: today's split session (35–40 min) | 40 | Anchor | rotation | 1 working set per exercise |
-| VIT | Active Recovery (REST slot) | 20 | Anchor (rest form) | rotation | 1 push-up set |
-| VIT | Walk / Run: 30 min (brisk walk or easy run) | 20 | Anchor | daily | 10-min walk |
+| VIT | Train: today's split session (sets × reps per slot) | 40 | Anchor | rotation | 1 set per exercise |
+| VIT | Active Recovery (2×10 push-ups, 2×15 pull-aparts, 2×15 squats) | 20 | Anchor (rest form) | rotation | 1×10 push-ups + 1×15 pull-aparts |
+| VIT | Walk / Run (log km + time → 5–35 XP by distance & pace) | 5–35 | Anchor | daily | Short walk logged |
 | VIT | Protein 100–120g | 25 | Pool → Anchor #2 | daily | 80g |
 | VIT | Hydration 2.5L | 15 | Pool | daily | 1.5L |
 | VIT | Sleep 7h+ | 20 | Pool → Anchor #3 | daily | 6h |

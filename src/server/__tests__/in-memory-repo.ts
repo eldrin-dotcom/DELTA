@@ -106,11 +106,15 @@ export class InMemoryGameRepo implements GameRepo {
     issueId: string,
     status: IssueStatus,
     completedAt: string | null,
+    metadata?: DailyIssue["metadata"],
   ): Promise<DailyIssue> {
     const found = this.issues.find((i) => i.id === issueId);
     if (!found) throw new Error(`Issue ${issueId} not found`);
     found.status = status;
     found.completedAt = completedAt;
+    if (metadata !== undefined) {
+      found.metadata = metadata;
+    }
     return { ...found };
   }
 

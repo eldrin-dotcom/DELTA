@@ -1,7 +1,9 @@
+import { calculateWalkRunXp, formatPace } from "@/lib/game/cardio";
 import { isDayCleared } from "@/lib/game/day-close";
 import { levelFromTotal, type LevelProgress } from "@/lib/game/levels";
 import { pickReplacement } from "@/lib/game/picker";
 import { canAffordReroll, rerollCost } from "@/lib/game/reroll";
+import { WALK_RUN_TEMPLATE_SLUG } from "@/lib/game/seed";
 import {
   STAT_KEYS,
   type DailyIssue,
@@ -10,6 +12,7 @@ import {
   type PlayerState,
   type QuestTemplate,
   type StatKey,
+  type WalkRunMetadata,
   type XpEvent,
 } from "@/lib/game/types";
 import {
@@ -288,6 +291,143 @@ export async function completeQuest(
   };
 }
 
+export async function completeWalkRunQuest(
+  repo: GameRepo,
+  issueId: string,
+  distanceKm: number,
+  durationMin: number,
+  now: Date = new Date(),
+): Promise<ActionResult> {
+  let score;
+  try {
+    score = calculateWalkRunXp(distanceKm, durationMin);
+  } catch {
+    return {
+      ok: false,
+      message: "Enter a valid distance (0.1–100 km) and time (1–600 min).",
+    };
+  }
+
+  const ensured = await ensureToday(repo, now, { includeAllXpEvents: true });
+  const issue = ensured.todayIssues.find((i) => i.id === issueId);
+  if (!issue) {
+    return { ok: false, message: "Quest not found for today." };
+  }
+  if (issue.status !== "pending") {
+    return { ok: false, message: "Quest is already completed." };
+  }
+
+  const template = ensured.templates.find((t) => t.id === issue.templateId);
+  if (!template || template.slug !== WALK_RUN_TEMPLATE_SLUG) {
+    return { ok: false, message: "Not a Walk / Run quest." };
+  }
+
+  const allEventsBefore = ensured.allXpEvents ?? (await repo.listXpEvents());
+  const totalBefore = sumPlayerXp(allEventsBefore);
+  const levelBefore = levelFromTotal(totalBefore).level;
+  const todayEvents = allEventsBefore.filter((e) => e.day === ensured.today);
+  const wasClearedBefore = isDayCleared(ensured.todayIssues);
+
+  const statTodayBefore = todayEvents
+    .filter((e) => e.stat === "VIT")
+    .reduce((sum, e) => sum + e.amount, 0);
+
+  const { awarded, capped } = applyStatCap(score.xp, statTodayBefore);
+  const newEvents: Omit<XpEvent, "id">[] = [];
+
+  if (awarded > 0) {
+    newEvents.push({
+      day: ensured.today,
+      stat: "VIT",
+      amount: awarded,
+      reason: score.mode === "full" ? "quest_full" : "quest_min",
+      issueId: issue.id,
+    });
+  } else if (capped) {
+    newEvents.push({
+      day: ensured.today,
+      stat: "VIT",
+      amount: 0,
+      reason: "capped",
+      issueId: issue.id,
+    });
+  }
+
+  const metadata: WalkRunMetadata = {
+    distanceKm: score.distanceKm,
+    durationMin: score.durationMin,
+    paceMinPerKm: score.paceMinPerKm,
+    tier: score.tier,
+    calculatedXp: score.xp,
+  };
+
+  await repo.updateIssueStatus(issue.id, score.mode, now.toISOString(), metadata);
+
+  const updatedIssues = ensured.todayIssues.map((item) =>
+    item.id === issue.id ? { ...item, status: score.mode, metadata } : item,
+  );
+  const isClearedNow = isDayCleared(updatedIssues);
+
+  let bonusAdded = 0;
+  let clearTriggered = false;
+
+  if (!wasClearedBefore && isClearedNow) {
+    const baseXpToday =
+      todayEvents
+        .filter((e) => e.stat !== null)
+        .reduce((sum, e) => sum + e.amount, 0) + awarded;
+    bonusAdded = clearBonus(baseXpToday, ensured.state.debuffActive);
+    if (bonusAdded > 0) {
+      newEvents.push({
+        day: ensured.today,
+        stat: null,
+        amount: bonusAdded,
+        reason: "clear_bonus",
+        issueId: null,
+      });
+    }
+    clearTriggered = true;
+  } else if (wasClearedBefore && isClearedNow) {
+    bonusAdded = postClearMultiplierBonus(awarded, true, ensured.state.debuffActive);
+    if (bonusAdded > 0) {
+      newEvents.push({
+        day: ensured.today,
+        stat: null,
+        amount: bonusAdded,
+        reason: "multiplier",
+        issueId: issue.id,
+      });
+    }
+  }
+
+  await repo.insertXpEvents(newEvents);
+
+  const deltaXp = newEvents.reduce((sum, e) => sum + e.amount, 0);
+  const levelAfter = levelFromTotal(totalBefore + deltaXp).level;
+  const levelUp: LevelUpPayload | null =
+    levelAfter > levelBefore ? { from: levelBefore, to: levelAfter } : null;
+
+  const summary = `${score.distanceKm} km · ${score.durationMin} min (${formatPace(score.paceMinPerKm)})`;
+  const detailParts = [summary];
+  if (capped && awarded > 0) detailParts.push("VIT capped for today");
+  if (clearTriggered) {
+    if (bonusAdded > 0) detailParts.push(`Daily Clear +${bonusAdded} XP · 1.2× active`);
+    else if (ensured.state.debuffActive) detailParts.push("Daily Clear (bonus locked by Debuff)");
+  } else if (bonusAdded > 0) {
+    detailParts.push(`+${bonusAdded} XP (1.2×)`);
+  }
+
+  return {
+    ok: true,
+    toast: {
+      title: awarded === 0 && capped ? "VIT capped for today" : `+${awarded} VIT`,
+      detail: detailParts.join(" · "),
+      variant: clearTriggered ? "success" : capped && awarded === 0 ? "warning" : "accent",
+    },
+    levelUp,
+  };
+}
+
 export async function undoQuest(
   repo: GameRepo,
   issueId: string,
@@ -301,7 +441,7 @@ export async function undoQuest(
   }
 
   if (issue.slot === "redemption") {
-    await repo.updateIssueStatus(issue.id, "pending", null);
+    await repo.updateIssueStatus(issue.id, "pending", null, null);
     await repo.upsertPlayerState({ ...ensured.state, debuffActive: true });
     return {
       ok: true,
@@ -317,7 +457,7 @@ export async function undoQuest(
   const todayEvents = await repo.listXpEventsByDay(ensured.today);
   const wasClearedBefore = isDayCleared(ensured.todayIssues);
 
-  await repo.updateIssueStatus(issue.id, "pending", null);
+  await repo.updateIssueStatus(issue.id, "pending", null, null);
 
   const updatedIssues = ensured.todayIssues.map((item) =>
     item.id === issue.id ? { ...item, status: "pending" as const } : item,

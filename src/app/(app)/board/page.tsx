@@ -2,6 +2,8 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { BoardTemplateRow, RerollRow } from "@/components/board-controls";
 import { canAffordReroll, rerollCost } from "@/lib/game/reroll";
+import { TRAIN_TEMPLATE_SLUG, WALK_RUN_TEMPLATE_SLUG } from "@/lib/game/seed";
+import { currentTrainSlot, trainSlotExercises, trainSlotLabel } from "@/lib/game/train";
 import { STAT_KEYS } from "@/lib/game/types";
 import { getOverviewData } from "@/server/game-service";
 import { createSupabaseGameRepo } from "@/server/repo";
@@ -94,19 +96,38 @@ export default async function BoardPage() {
               <h3 className="font-mono-num text-[11px] font-semibold tracking-[0.18em] text-accent uppercase">
                 {stat}
               </h3>
-              {statTemplates.map((tpl) => (
-                <BoardTemplateRow
-                  key={tpl.id}
-                  templateId={tpl.id}
-                  title={tpl.title}
-                  fullDesc={tpl.fullDesc}
-                  minDesc={tpl.minDesc}
-                  xpFull={tpl.xpFull}
-                  cadenceDays={tpl.cadenceDays}
-                  alreadyIssued={issuedTemplateIds.has(tpl.id)}
-                  isAnchor={tpl.kind === "anchor"}
-                />
-              ))}
+              {statTemplates.map((tpl) => {
+                let fullDesc = tpl.fullDesc;
+                let minDesc = tpl.minDesc;
+                if (tpl.slug === TRAIN_TEMPLATE_SLUG) {
+                  const slot = currentTrainSlot(data.state.trainSlotIndex);
+                  const summary = trainSlotExercises(slot)
+                    .map((ex) => `${ex.name} ${ex.sets}×${ex.reps.replace(" reps", "")}`)
+                    .join(" · ");
+                  fullDesc = `${trainSlotLabel(slot)}: ${summary}`;
+                  minDesc = "1 set of each exercise (hit target reps)";
+                } else if (tpl.slug === WALK_RUN_TEMPLATE_SLUG) {
+                  fullDesc = "Log distance (km) and time (min) to calculate VIT XP (5–35 XP)";
+                  minDesc = "Short walk logged (km + min)";
+                } else if (tpl.slug === "evening-posture-reset") {
+                  fullDesc = "2×15 band pull-aparts + 2×12 wall angels";
+                  minDesc = "1×15 band pull-aparts + 1×8 wall angels";
+                }
+
+                return (
+                  <BoardTemplateRow
+                    key={tpl.id}
+                    templateId={tpl.id}
+                    title={tpl.title}
+                    fullDesc={fullDesc}
+                    minDesc={minDesc}
+                    xpFull={tpl.xpFull}
+                    cadenceDays={tpl.cadenceDays}
+                    alreadyIssued={issuedTemplateIds.has(tpl.id)}
+                    isAnchor={tpl.kind === "anchor"}
+                  />
+                );
+              })}
             </div>
           );
         })}

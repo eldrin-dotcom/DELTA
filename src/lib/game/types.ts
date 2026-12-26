@@ -39,6 +39,14 @@ export interface QuestTemplate {
   active: boolean;
 }
 
+export interface WalkRunMetadata {
+  distanceKm: number;
+  durationMin: number;
+  paceMinPerKm: number;
+  tier: "easy" | "brisk" | "run";
+  calculatedXp: number;
+}
+
 export interface DailyIssue {
   id: string;
   day: DayKey;
@@ -46,6 +54,7 @@ export interface DailyIssue {
   slot: IssueSlot;
   status: IssueStatus;
   completedAt: string | null;
+  metadata?: WalkRunMetadata | null;
 }
 
 export interface XpEvent {

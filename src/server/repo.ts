@@ -8,6 +8,7 @@ import type {
   IssueStatus,
   PlayerState,
   QuestTemplate,
+  WalkRunMetadata,
   XpEvent,
 } from "@/lib/game/types";
 import type {
@@ -36,6 +37,7 @@ export interface GameRepo {
     issueId: string,
     status: IssueStatus,
     completedAt: string | null,
+    metadata?: WalkRunMetadata | null,
   ): Promise<DailyIssue>;
   replaceIssueTemplate(issueId: string, newTemplateId: string): Promise<DailyIssue>;
   getLatestDayResult(): Promise<DayResult | null>;
@@ -72,6 +74,7 @@ function mapIssue(row: DailyIssueRow): DailyIssue {
     slot: row.slot,
     status: row.status,
     completedAt: row.completed_at,
+    metadata: row.metadata ?? null,
   };
 }
 
@@ -246,14 +249,34 @@ export function createSupabaseGameRepo(
       issueId: string,
       status: IssueStatus,
       completedAt: string | null,
+      metadata?: WalkRunMetadata | null,
     ): Promise<DailyIssue> {
+      const payload =
+        metadata !== undefined
+          ? { status, completed_at: completedAt, metadata }
+          : { status, completed_at: completedAt };
+
       const { data, error } = await supabase
         .from("daily_issues")
-        .update({ status, completed_at: completedAt })
+        .update(payload)
         .eq("id", issueId)
         .eq("user_id", userId)
         .select("*")
         .single();
+
+      // Graceful fallback if 0003 migration adding `metadata` hasn't been applied yet.
+      if (error && metadata !== undefined && /metadata/i.test(error.message)) {
+        const retry = await supabase
+          .from("daily_issues")
+          .update({ status, completed_at: completedAt })
+          .eq("id", issueId)
+          .eq("user_id", userId)
+          .select("*")
+          .single();
+        if (retry.error) throw new Error(`updateIssueStatus failed: ${retry.error.message}`);
+        return mapIssue(retry.data);
+      }
+
       if (error) throw new Error(`updateIssueStatus failed: ${error.message}`);
       return mapIssue(data);
     },

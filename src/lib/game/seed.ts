@@ -15,6 +15,7 @@ export interface SeedQuestTemplate {
 
 export const TRAIN_TEMPLATE_SLUG = "train-split";
 export const REST_TEMPLATE_SLUG = "active-recovery";
+export const WALK_RUN_TEMPLATE_SLUG = "walk-run";
 export const REDEMPTION_TEMPLATE_SLUG = "redemption";
 
 export const SEED_TEMPLATES: readonly SeedQuestTemplate[] = [
@@ -22,8 +23,8 @@ export const SEED_TEMPLATES: readonly SeedQuestTemplate[] = [
     slug: TRAIN_TEMPLATE_SLUG,
     stat: "VIT",
     title: "Train: Today's Split Session",
-    fullDesc: "35–40 min calisthenics & resistance band workout",
-    minDesc: "1 working set per exercise",
+    fullDesc: "Complete all target sets & reps for today's split",
+    minDesc: "1 set of each exercise (hit target reps)",
     xpFull: 40,
     kind: "anchor",
     cadenceDays: null,
@@ -34,8 +35,8 @@ export const SEED_TEMPLATES: readonly SeedQuestTemplate[] = [
     slug: REST_TEMPLATE_SLUG,
     stat: "VIT",
     title: "Active Recovery",
-    fullDesc: "1 easy push-up set + 20 band pull-aparts + 5 min mobility",
-    minDesc: "1 push-up set",
+    fullDesc: "2×10 easy push-ups · 2×15 band pull-aparts · 2×15 bodyweight squats",
+    minDesc: "1×10 push-ups + 1×15 band pull-aparts",
     xpFull: 20,
     kind: "rest",
     cadenceDays: null,
@@ -43,11 +44,11 @@ export const SEED_TEMPLATES: readonly SeedQuestTemplate[] = [
     active: true,
   },
   {
-    slug: "walk-run",
+    slug: WALK_RUN_TEMPLATE_SLUG,
     stat: "VIT",
     title: "Walk / Run",
-    fullDesc: "30 min brisk walk or easy run",
-    minDesc: "10-min walk",
+    fullDesc: "Log distance (km) and time (min) to calculate VIT XP (5–35 XP)",
+    minDesc: "Short walk logged (km + min)",
     xpFull: 20,
     kind: "anchor",
     cadenceDays: null,
@@ -118,8 +119,8 @@ export const SEED_TEMPLATES: readonly SeedQuestTemplate[] = [
     slug: "evening-posture-reset",
     stat: "AURA",
     title: "Evening Posture Reset",
-    fullDesc: "2×15 band pull-aparts + 60s wall angels",
-    minDesc: "1×15 band pull-aparts",
+    fullDesc: "2×15 band pull-aparts + 2×12 wall angels",
+    minDesc: "1×15 band pull-aparts + 1×8 wall angels",
     xpFull: 15,
     kind: "pool",
     cadenceDays: null,
@@ -190,7 +191,7 @@ export const SEED_TEMPLATES: readonly SeedQuestTemplate[] = [
     slug: REDEMPTION_TEMPLATE_SLUG,
     stat: null,
     title: "Clear Debuff: Redemption",
-    fullDesc: "30 push-ups + 20 band pull-aparts",
+    fullDesc: "3×10 push-ups + 2×10 band pull-aparts",
     minDesc: null,
     xpFull: 0,
     kind: "redemption",
